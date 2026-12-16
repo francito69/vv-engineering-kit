@@ -1,0 +1,13 @@
+# JMeter artifacts & reports
+*.jtl
+*.log
+perf/results/
+perf/report_html/
+backups/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
