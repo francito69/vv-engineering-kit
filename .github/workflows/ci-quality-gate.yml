@@ -1,0 +1,71 @@
+name: CI Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality-gate:
+    name: Validate Documentation, Templates & Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required V&V kit structure
+        run: |
+          required_files=(
+            "README.md"
+            "LICENSE"
+            "docs/PLAYBOOK_VV_PROFESIONAL.md"
+            "docs/GUIA_COMPLETA_JMETER.md"
+            "docs/templates/TEST_PLAN.md"
+            "docs/templates/RELEASE_REPORT.md"
+            ".github/pull_request_template.md"
+            ".github/ISSUE_TEMPLATE/bug_report.md"
+            "perf/run-jmeter.ps1"
+            "perf/run-jmeter.sh"
+          )
+          for f in "${required_files[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing required file: $f"
+              exit 1
+            fi
+          done
+          echo "All required V&V kit files are present."
+
+      - name: Check for forbidden local links and relative link integrity
+        run: |
+          python3 - << 'EOF'
+          import os, re, sys
+
+          errors = []
+          for root, _, files in os.walk("."):
+              if ".git" in root.split(os.sep):
+                  continue
+              for fn in files:
+                  if not fn.endswith(".md"):
+                      continue
+                  path = os.path.join(root, fn)
+                  text = open(path, encoding="utf-8").read()
+                  if "file:///" in text:
+                      errors.append(f"{path}: contains forbidden local file:/// link")
+                  # Validate relative markdown links
+                  for m in re.finditer(r'\[[^\]]+\]\((\./[^)#]+)\)', text):
+                      rel = m.group(1)
+                      target = os.path.normpath(os.path.join(root, rel))
+                      if not os.path.exists(target):
+                          errors.append(f"{path}: broken relative link -> {rel}")
+          if errors:
+              for e in errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print("Markdown link and hygiene check passed.")
+          EOF
+
+      - name: Validate shell script syntax
+        run: |
+          bash -n perf/run-jmeter.sh
+          echo "Shell script syntax OK."
